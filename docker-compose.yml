@@ -1,0 +1,20 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: arr-postgres
+    environment:
+      POSTGRES_USER: arr
+      POSTGRES_PASSWORD: arr
+      POSTGRES_DB: arr
+    ports:
+      - "5433:5432"
+    volumes:
+      - arr_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arr -d arr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  arr_pgdata:

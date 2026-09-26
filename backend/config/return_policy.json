@@ -1,0 +1,13 @@
+{
+  "return_window_days": 30,
+  "wrong_item": {
+    "eligible": true
+  },
+  "defective": {
+    "eligible": true
+  },
+  "customer_preference": {
+    "eligible": true
+  },
+  "notes": "Policy is deterministic and independent of vision scores. Days_to_return from source data drives eligibility."
+}

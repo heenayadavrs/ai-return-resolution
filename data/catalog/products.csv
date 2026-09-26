@@ -1,0 +1,9 @@
+product_id,product_name,category,color,size,seller_id,catalog_image
+KRT-204,Women's Linen Kurti,Clothing,Blue,M,S001,images/KRT-204.jpg
+SHOE-118,Men's Running Shoe,Footwear,Black,10,S001,images/SHOE-118.jpg
+MUG-045,Ceramic Coffee Mug,Home,Red,One Size,S002,images/MUG-045.jpg
+BAG-331,Canvas Tote Bag,Accessories,Beige,One Size,S002,images/BAG-331.jpg
+WATCH-077,Analog Wrist Watch,Electronics,Silver,One Size,S003,images/WATCH-077.jpg
+LAMP-012,Desk LED Lamp,Home,White,One Size,S003,images/LAMP-012.jpg
+BOTTLE-501,Stainless Water Bottle,Sports,Blue,750ml,S004,images/BOTTLE-501.jpg
+HEADPH-209,Wireless Headphones,Electronics,Black,One Size,S004,images/HEADPH-209.jpg

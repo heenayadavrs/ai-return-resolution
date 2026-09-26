@@ -1,0 +1,13 @@
+case_id,product_id,seller_id,customer_reason,evidence_image,catalog_match_score,damage_score,policy_eligible,expected_issue,expected_resolution,expected_responsibility,human_review_required,expected_rule_id,scenario_family
+G01,KRT-204,S001,not_liked,correct_item.jpg,0.91,0.12,True,preference_match_clean,auto_approved,customer,False,BENIGN_MATCH_NO_DAMAGE,didnt_like_doesnt_fit
+G02,SHOE-118,S001,doesnt_fit,clean_item.jpg,0.88,0.1,True,fit_match_clean,auto_approved,customer,False,BENIGN_MATCH_NO_DAMAGE,didnt_like_doesnt_fit
+G03,KRT-204,S001,wrong_item,wrong_product.jpg,0.32,0.2,True,wrong_item_mismatch,seller_fault,seller,False,WRONG_ITEM_MISMATCH,wrong_item_received
+G04,BAG-331,S002,wrong_item,wrong_color.jpg,0.35,0.18,True,wrong_item_mismatch,seller_fault,seller,False,WRONG_ITEM_MISMATCH,wrong_item_received
+G05,KRT-204,S001,defective,torn_seam.jpg,0.91,0.78,True,defect_visible,seller_fault,seller,False,DEFECT_MATCH_DAMAGE,defective_damaged
+G06,MUG-045,S002,defective,cracked_surface.jpg,0.86,0.74,True,defect_visible,seller_fault,seller,False,DEFECT_MATCH_DAMAGE,defective_damaged
+G07,MUG-045,S002,wrong_item,correct_item.jpg,0.9,0.15,True,wrong_item_claim_but_matches,needs_review,undetermined,True,WRONG_ITEM_MATCH,wrong_item_claim_matches
+G08,BAG-331,S002,defective,clean_item.jpg,0.89,0.22,True,defect_claim_no_visible_damage,needs_review,undetermined,True,DEFECT_NO_VISIBLE_DAMAGE,defect_claim_no_damage
+G09,WATCH-077,S003,not_liked,wrong_product.jpg,0.28,0.18,True,benign_reason_mismatch,fraud_review,customer_suspect,True,BENIGN_REASON_MISMATCH,contradictory_suspicious
+G10,LAMP-012,S003,doesnt_fit,wrong_product.jpg,0.25,0.14,True,benign_reason_mismatch,fraud_review,customer_suspect,True,BENIGN_REASON_MISMATCH,contradictory_suspicious
+G11,BOTTLE-501,S004,not_liked,fabric_stain.jpg,0.87,0.72,True,benign_reason_damage,needs_review,undetermined,True,BENIGN_REASON_DAMAGE,contradictory_suspicious
+G12,HEADPH-209,S004,defective,wrong_product.jpg,0.3,0.8,True,defect_catalog_mismatch,fraud_review,customer_suspect,True,DEFECT_CATALOG_MISMATCH,contradictory_suspicious

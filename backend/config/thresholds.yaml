@@ -1,0 +1,6 @@
+# Versioned decision thresholds. Calibrate against labeled validation set.
+version: "1.0.0"
+match_threshold: 0.75
+damage_threshold: 0.60
+# Below this similarity + ambiguous damage, treat image quality as inadequate.
+min_image_quality_similarity: 0.15

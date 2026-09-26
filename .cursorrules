@@ -1,0 +1,53 @@
+# Project: AI Return Resolution Engine
+
+## Product truth
+This is a return-resolution decision-support system.
+The core product thesis is REASON + EVIDENCE, not image mismatch = fraud.
+
+## Stack
+- Frontend: Next.js App Router + TypeScript
+- Backend: Python + FastAPI
+- Vision: open_clip / CLIP-family local checkpoint
+- Database: PostgreSQL + pgvector
+- Charts: Recharts
+- Local orchestration: Docker Compose
+
+## Architecture constraints
+- One backend service for MVP.
+- Do NOT introduce Kafka, Redis, Celery, or microservices unless explicitly requested.
+- Decision engine MUST remain a pure function with no I/O.
+- AI inference modules must be isolated from business rules.
+- Store rule_id + explanation with every non-trivial verdict.
+- Thresholds and prompt sets live in configuration.
+
+## Product rules
+- Never treat a catalog mismatch as automatic proof of customer fraud.
+- seller_fault and fraud_review are different states with different consequences.
+- fraud_review is human-review routing, never an automatic rejection.
+- auto_approved cases stay out of the default ops queue.
+- reviewer overrides require a reason.
+
+## Frontend
+- /return = customer submission experience.
+- /ops = evidence-review workbench.
+- Avoid generic dashboard card grids.
+- Evidence tickets should be scannable and keyboard accessible.
+- Verdict stamp animation is the single deliberate motion moment.
+
+## AI rules
+- Never call paid cloud AI APIs in the MVP.
+- Do not expose raw model confidence as legal truth.
+- Do not invent evidence not visible in the image.
+- If image quality is inadequate, route to needs_review.
+
+## Testing
+- Every rule change gets a unit test.
+- Seed all six decision-matrix scenarios.
+- Model tests can use mocked scores; end-to-end tests use a small fixed image set.
+
+## Definition of done
+1. Six matrix cases pass.
+2. Legitimate aligned case auto-approves.
+3. Seller-fault cases are never encoded as customer fraud.
+4. Reviewer can inspect evidence and override.
+5. README states model limitations and measured latency.

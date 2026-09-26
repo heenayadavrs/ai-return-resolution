@@ -1,0 +1,12 @@
+# Versioned zero-shot prompt set for damage likelihood scoring.
+version: "1.0.0"
+damage_prompts:
+  - "a torn garment with visible rips"
+  - "a stained garment with visible stains"
+  - "a cracked electronic device"
+  - "a product with visible physical damage"
+  - "a broken or defective product"
+intact_prompts:
+  - "an intact product in good condition"
+  - "a clean undamaged product"
+  - "a product with no visible defects"

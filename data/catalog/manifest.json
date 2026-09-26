@@ -1,0 +1,58 @@
+[
+  {
+    "sku": "KRT-204",
+    "name": "Women's Linen Kurti",
+    "category": "Clothing",
+    "reference_image": "images/KRT-204.jpg",
+    "color": [62, 120, 160]
+  },
+  {
+    "sku": "SHOE-118",
+    "name": "Men's Running Shoe",
+    "category": "Footwear",
+    "reference_image": "images/SHOE-118.jpg",
+    "color": [40, 40, 45]
+  },
+  {
+    "sku": "MUG-045",
+    "name": "Ceramic Coffee Mug",
+    "category": "Home",
+    "reference_image": "images/MUG-045.jpg",
+    "color": [200, 80, 60]
+  },
+  {
+    "sku": "BAG-331",
+    "name": "Canvas Tote Bag",
+    "category": "Accessories",
+    "reference_image": "images/BAG-331.jpg",
+    "color": [180, 150, 90]
+  },
+  {
+    "sku": "WATCH-077",
+    "name": "Analog Wrist Watch",
+    "category": "Electronics",
+    "reference_image": "images/WATCH-077.jpg",
+    "color": [90, 90, 95]
+  },
+  {
+    "sku": "LAMP-012",
+    "name": "Desk LED Lamp",
+    "category": "Home",
+    "reference_image": "images/LAMP-012.jpg",
+    "color": [220, 200, 140]
+  },
+  {
+    "sku": "BOTTLE-501",
+    "name": "Stainless Water Bottle",
+    "category": "Sports",
+    "reference_image": "images/BOTTLE-501.jpg",
+    "color": [70, 130, 180]
+  },
+  {
+    "sku": "HEADPH-209",
+    "name": "Wireless Headphones",
+    "category": "Electronics",
+    "reference_image": "images/HEADPH-209.jpg",
+    "color": [30, 30, 35]
+  }
+]

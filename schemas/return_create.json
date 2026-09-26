@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReturnCreate",
+  "type": "object",
+  "required": ["order_id", "sku", "reason", "image_base64"],
+  "properties": {
+    "order_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "reason": {
+      "type": "string",
+      "enum": ["not_liked", "doesnt_fit", "defective", "wrong_item"]
+    },
+    "image_base64": { "type": "string", "minLength": 1 }
+  }
+}
