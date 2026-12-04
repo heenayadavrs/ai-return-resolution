@@ -33,13 +33,31 @@ OwnerSessionLocal = sessionmaker(
 
 
 def set_tenant_context(session: Session, tenant_id: UUID | str | None) -> None:
-    """SET LOCAL app.tenant_id for the current transaction (RLS)."""
-    if tenant_id is None:
-        session.execute(text("SELECT set_config('app.tenant_id', '', true)"))
-        return
+    """SET LOCAL app.tenant_id for the current transaction (RLS).
+
+    The value is also stored on the session so the next transaction after
+    commit still sees the tenant. SET LOCAL does not survive commit, and a
+    refresh or follow-up query would otherwise be hidden by row-level security.
+    """
+    session.info["tenant_id"] = "" if tenant_id is None else str(tenant_id)
+    _apply_tenant_context(session, session.info["tenant_id"])
+
+
+def _apply_tenant_context(session: Session, tenant_id: str) -> None:
     session.execute(
         text("SELECT set_config('app.tenant_id', :tid, true)"),
-        {"tid": str(tenant_id)},
+        {"tid": tenant_id},
+    )
+
+
+@event.listens_for(Session, "after_begin")
+def _restore_tenant_context(session: Session, _transaction: Any, connection: Any) -> None:
+    tenant_id = session.info.get("tenant_id")
+    if not tenant_id and "tenant_id" not in session.info:
+        return
+    connection.execute(
+        text("SELECT set_config('app.tenant_id', :tid, true)"),
+        {"tid": tenant_id or ""},
     )
 
 

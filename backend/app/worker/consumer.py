@@ -26,7 +26,12 @@ logger = logging.getLogger(__name__)
 
 
 def _redis_client() -> redis.Redis:
-    return redis.Redis.from_url(get_settings().redis_url, decode_responses=True)
+    return redis.Redis.from_url(
+        get_settings().redis_url,
+        decode_responses=True,
+        socket_timeout=30,
+        socket_connect_timeout=5,
+    )
 
 
 def ensure_consumer_group(r: redis.Redis) -> None:

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import StatePanel from "@/components/StatePanel";
-import { isForbidden, STATUS_LABELS, v1GetReturn } from "@/lib/api";
+import { isForbidden, REASON_LABELS, STATUS_LABELS, v1GetReturn, type CustomerReason } from "@/lib/api";
 import type { ReturnCaseResponse } from "@/lib/api-client/schema";
 import { fetchMe, isAuthenticated } from "@/lib/auth";
 
@@ -63,7 +63,8 @@ export default function ReturnStatusPage() {
           <strong>Order</strong> {caseData.order_id}
         </p>
         <p>
-          <strong>Reason</strong> {caseData.customer_reason}
+          <strong>Reason</strong>{" "}
+          {REASON_LABELS[caseData.customer_reason as CustomerReason] ?? caseData.customer_reason}
         </p>
         <p>
           <strong>Policy eligible</strong> {caseData.policy_eligible ? "Yes" : "No"}

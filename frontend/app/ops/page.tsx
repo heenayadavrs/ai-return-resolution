@@ -350,7 +350,9 @@ export default function OpsPage() {
                   <div className="case-meta">
                     <strong>#{c.order_id.slice(0, 8)}</strong>
                     <span className="sku">v{c.version}</span>
-                    <span className="reason">{c.customer_reason}</span>
+                    <span className="reason">
+                      {REASON_LABELS[c.customer_reason as CustomerReason] ?? c.customer_reason}
+                    </span>
                   </div>
                   <span className="case-verdict">
                     {STATUS_LABELS[c.status] ?? c.status}

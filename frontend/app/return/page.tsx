@@ -113,7 +113,7 @@ export default function ReturnPage() {
         const uploaded = await uploadEvidenceFile(file);
         const res = await v1SubmitReturn({
           order_id: orderId,
-          customer_reason: REASON_LABELS[reason] ?? reason,
+          customer_reason: reason,
           policy_eligible: policyEligible,
           items: [{ product_id: DEMO_PRODUCT_ID, quantity: 1 }],
           images: [

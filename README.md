@@ -1,135 +1,122 @@
 # Resolve — AI Return Resolution Engine
 
-Decision-support workbench for e-commerce returns. Combines **customer reason**, **catalog visual match**, **visible-damage evidence**, and **policy rules** to route each case into one of four outcomes:
+Decision-support workbench for e-commerce returns. Each case is routed from the **customer reason**, the **catalog match**, **visible-damage evidence**, and **policy rules**. A catalog mismatch is evidence. It is not automatic proof of customer fraud.
 
-| Verdict | Meaning |
-|---------|---------|
-| **Auto-approved** | Reason + evidence align; safe to approve without ops review |
-| **Seller-fault** | Evidence supports seller error (wrong item shipped, or matching item with visible damage) |
-| **Needs review** | Ambiguous or policy-edge case; human should inspect |
-| **Fraud review** | Suspicious pattern; **human investigation routing only** — never an automatic rejection |
+| Verdict | What it means |
+|---------|----------------|
+| **Auto-approved** | Reason and evidence align. The case stays out of the default review queue. |
+| **Seller-fault** | Evidence supports a seller error: a wrong item, or a matching item with visible damage. |
+| **Needs review** | The case is ambiguous, outside policy, or the image cannot be scored. A person should inspect it. |
+| **Fraud review** | A suspicious pattern is routed to a human investigator. This is never an automatic rejection. |
 
-> **Product thesis:** reason + evidence — **not** image mismatch = fraud.
+`seller_fault` and `fraud_review` are different states with different consequences.
 
-![Resolve analyze workspace — auto-approved resolution](demo/analyze_2.png)
+![Customer return approved after reason and evidence aligned](demo/return-approved.jpg)
 
 ---
 
 ## Table of contents
 
-1. [Demo walkthrough](#demo-walkthrough)
+1. [Walkthrough](#walkthrough)
 2. [Architecture](#architecture)
 3. [Decision engine](#decision-engine)
 4. [Stack](#stack)
 5. [Repository layout](#repository-layout)
 6. [Quick start](#quick-start)
-7. [How to test each verdict](#how-to-test-each-verdict)
-8. [Evaluation dataset](#evaluation-dataset)
-9. [API](#api)
-10. [Testing](#testing)
-11. [Latency](#latency)
-12. [Model limitations](#model-limitations)
-13. [Licensing](#licensing)
+7. [API](#api)
+8. [Testing](#testing)
+9. [Latency](#latency)
+10. [Model limitations](#model-limitations)
+11. [Licensing](#licensing)
 
 ---
 
-## Demo walkthrough
+## Walkthrough
 
-Screenshots live in [`demo/`](demo/).
+Screenshots in [`demo/`](demo/) were taken from a local run on 4 December 2026. The demo tenant slug is `demo`.
 
-### 1. Analyze — legitimate return (auto-approved)
+### Sign in
 
-![Analyze flow with auto-approved stamp](demo/analyze_2.png)
+![Tenant sign-in](demo/login.jpg)
 
-Customer submits order, product, reason (**Doesn't fit**), and a photo that matches the catalog with no visible damage.
+| Role | Email | Password | Lands on |
+|------|-------|----------|----------|
+| Admin | `admin@demo.example.com` | `demo-admin-pass` | `/dashboard` |
+| Reviewer | `reviewer@demo.example.com` | `demo-reviewer-pass` | `/ops` |
+| Customer | `customer@demo.example.com` | `demo-customer-pass` | `/return` |
 
-- **Match** high (e.g. `0.81`) + **Damage** low (e.g. `0.02`)
-- Verdict stamp: **AUTO-APPROVED**
-- Explanation: *Catalog match and no visible damage*
-- Auto-approved cases stay **out of the default ops queue**
+The API enforces permissions. The shell only hides controls the role cannot use.
 
-### 2. Analyze — suspicious mismatch (fraud review)
+### Customer return
 
-![Analyze flow with fraud-review stamp](demo/analyze.png)
+![Evaluate a return](demo/return.jpg)
 
-Same workbench, different evidence: reason claims **Defective / damaged**, but the uploaded photo does not match the ordered catalog SKU.
+A customer submits an order, a reason, policy eligibility, and a photo. `python scripts/seed_platform.py` prints the demo `order_id` and `product_id`. Put that product id in `frontend/.env.local` as `NEXT_PUBLIC_DEMO_PRODUCT_ID`, and paste the order id into the form.
 
-- **Match** low (e.g. `0.32`) → catalog mismatch
-- Verdict stamp: **FRAUD REVIEW**
-- This is **routing for human review**, not an automatic deny
-- Decision details expose `rule_id` + policy eligibility for audit
+A matching photo with reason **Doesn't fit** was scored by the local worker and moved to **Approved**.
 
-### 3. Cases — ops evidence queue
+![Approved return status](demo/return-approved.jpg)
 
-![Ops case queue with seller-fault, needs-review, and fraud-review tickets](demo/cases.png)
+Approved cases stay out of the default review queue.
 
-Reviewers work a scannable ticket list:
+### Review queue
 
-- Filter by **status** (open queue, seller-fault, fraud review, …) and **reason**
-- Each ticket shows order, SKU, claimed reason, Match / Damage scores, and a colored verdict badge
-- Expand a ticket to compare **catalog reference** vs **submitted evidence**, then override with a **required reviewer reason**
+![Case queue filtered to the review queue](demo/cases.jpg)
+
+Reviewers work a scannable queue. **Review queue only** hides auto-approved cases. Open a ticket to compare evidence, read neutral fraud hints, and override with a required explanation.
+
+![Approved case with evidence and fraud hints that are not treated as proof](demo/case-detail.jpg)
+
+Fraud hints are signals for a person. They do not change the outcome by themselves, and they are not a finding of customer fraud.
+
+### Admin
+
+![Dashboard of cases by status](demo/dashboard.jpg)
+
+The dashboard counts recent cases by status. In this run: one approved, one pending review, one submitted.
+
+![Published default return policy](demo/policies.jpg)
+
+![Demo tenant memberships](demo/users.jpg)
+
+![Audit viewer](demo/audit.jpg)
+
+Policies are versioned and published. Membership roles are admin, reviewer, and customer. The audit viewer lists tenant events such as `auth.login`.
 
 ---
 
 ## Architecture
 
-One Python package, two processes (`api` + `worker`). Redis Streams for the analysis queue, local or S3-compatible object storage for uploads. No Kafka, Celery, or extra microservices.
+One FastAPI service and one analysis worker. Redis Streams carry the analysis queue. Uploads use the local filesystem in the default dev setup. PostgreSQL stores cases, decisions, and audit rows under row-level security.
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│  Frontend (Next.js)                                             │
-│  Analyze tab  →  submit reason + image                          │
-│  Cases tab    →  evidence queue + reviewer override              │
-└────────────────────────────┬────────────────────────────────────┘
-                             │ HTTP JSON
+┌──────────────────────────────────────────────────────────────┐
+│  Next.js                                                     │
+│  /return   customer submission and status                    │
+│  /ops      review queue and case detail                      │
+│  /dashboard  /admin/policies  /admin/users  /audit           │
+└────────────────────────────┬─────────────────────────────────┘
+                             │ HTTP JSON + JWT
                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│  FastAPI (single service)                                       │
-│                                                                 │
-│  1. Policy check          → policy_eligible                     │
-│  2. Vision scoring        → similarity + damage (open_clip)     │
-│  3. Pure decide()         → verdict + rule_id + explanation     │
-│  4. Persist + audit       → Postgres                            │
-└───────────┬─────────────────────────────┬───────────────────────┘
-            │                             │
-            ▼                             ▼
-   ┌─────────────────┐          ┌─────────────────────┐
-   │ PostgreSQL 16   │          │ Local CLIP weights  │
-   │ + pgvector      │          │ (no paid cloud AI)  │
-   └─────────────────┘          └─────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│  FastAPI                                                     │
+│  1. Auth + tenant RLS                                        │
+│  2. Persist the return and an outbox event                   │
+│  3. Worker scores the photo (fake vision or local CLIP)      │
+│  4. Pure decide() → verdict + rule_id + explanation          │
+└────────────┬──────────────────────────────┬──────────────────┘
+             │                              │
+             ▼                              ▼
+     PostgreSQL 16 + pgvector        Redis Streams
 ```
 
-### Request pipeline
-
-```
-Customer reason + policy window
-              ↓
-Catalog image ──┐
-                ├── open_clip → similarity_score, damage_score
-Return image ───┘
-              ↓
-     pure decide(reason, scores, policy)
-              ↓
-  AUTO | SELLER_FAULT | NEEDS_REVIEW | FRAUD_REVIEW
-              ↓
-     Postgres row + audit event (rule_id + explanation)
-```
-
-### Design constraints (enforced in code)
-
-| Rule | Where |
-|------|--------|
-| Decision engine is a **pure function** (no I/O) | `backend/app/decision.py` |
-| Vision isolated from business rules | `backend/app/scoring.py` |
-| Thresholds / prompts / policy in config | `backend/config/` |
-| Every non-trivial verdict stores `rule_id` + explanation | `ReturnCase` + audit events |
-| `seller_fault` ≠ `fraud_review` | decision matrix + tests |
+The decision function does not touch the network or the database. Vision scoring stays outside the business rules. Thresholds live in configuration. Every non-trivial verdict stores a `rule_id` and an explanation.
 
 ---
 
 ## Decision engine
 
-`decide()` maps **reason × evidence** to a route. Scores are signals, not legal truth.
+`decide()` in `backend/app/decision.py` maps reason × evidence to a route. Scores are signals, not legal findings.
 
 | Reason | Catalog match | Visible damage | Verdict |
 |--------|---------------|----------------|---------|
@@ -141,12 +128,15 @@ Return image ───┘
 | defective | no | — | **fraud_review** |
 | wrong item | no | — | **seller_fault** |
 | wrong item | yes | — | **needs_review** |
-| (any) policy ineligible | — | — | **needs_review** |
+| any reason, policy ineligible | — | — | **needs_review** |
+| image quality too low to score | — | — | **needs_review** |
 
-Default thresholds (`backend/config/thresholds.yaml`):
+Default thresholds in `backend/config/thresholds.yaml`:
 
-- **Match** ≥ `0.75` → catalog match
-- **Damage** ≥ `0.60` → visible damage
+- Match ≥ `0.75` counts as a catalog match
+- Damage ≥ `0.60` counts as visible damage
+
+With `USE_FAKE_VISION=true`, the worker returns a fixed match of `0.92` and damage of `0.12`. A policy-eligible **Doesn't fit** case then auto-approves. Turn fake vision off to score with the local CLIP checkpoint.
 
 ---
 
@@ -154,12 +144,14 @@ Default thresholds (`backend/config/thresholds.yaml`):
 
 | Layer | Technology |
 |-------|------------|
-| Frontend | Next.js 15 App Router + TypeScript |
-| Backend | Python + FastAPI |
-| Vision | open_clip `ViT-B-32` / `laion2b_s34b_b79k` (local, CPU) |
+| Frontend | Next.js 15 App Router, TypeScript, Recharts |
+| API | Python, FastAPI |
+| Worker | Redis Streams consumer in the same backend package |
+| Vision | open_clip `ViT-B-32` / `laion2b_s34b_b79k` locally, or the fake provider |
 | Database | PostgreSQL 16 + pgvector |
-| Charts | Recharts |
-| Local DB | Docker Compose |
+| Local services | Docker Compose (Postgres, Redis) |
+
+No paid cloud AI APIs.
 
 ---
 
@@ -167,96 +159,81 @@ Default thresholds (`backend/config/thresholds.yaml`):
 
 ```
 ai-return-resolution/
-├── demo/                     # UI screenshots used in this README
-│   ├── analyze.png           # fraud-review example
-│   ├── analyze_2.png         # auto-approved example
-│   └── cases.png             # ops queue
-├── frontend/                 # Next.js workbench (Analyze + Cases)
+├── demo/                         # screenshots in this README
+├── frontend/                     # Next.js workbench
 ├── backend/
 │   ├── app/
-│   │   ├── decision.py       # pure decide()
-│   │   ├── scoring.py        # CLIP similarity + damage
-│   │   ├── policy.py         # return window / eligibility
-│   │   ├── routers/          # HTTP API
-│   │   └── ...
-│   ├── config/               # thresholds, damage prompts, policy
-│   ├── scripts/              # dataset build, seed, latency
-│   └── tests/                # matrix + gold-set tests
-├── data/
-│   ├── raw/                  # immutable Kaggle CSV
-│   ├── catalog/              # products + reference images
-│   ├── evidence/             # fixture return photos
-│   ├── processed/            # derived return cases
-│   └── evaluation/           # expected_cases.csv + labeled_cases.csv
-├── docs/                     # PRD, architecture, ADRs, eval/benchmark.md
-├── observability/            # Prometheus + Grafana provisioning
-├── load/locustfile.py        # optional Locust smoke
-└── docker-compose.yml        # profiles: default | full | observability
+│   │   ├── decision.py           # pure decide()
+│   │   ├── scoring.py            # CLIP similarity + damage
+│   │   ├── domains/              # auth, returns, policies, audit, AI
+│   │   └── worker/               # outbox relay + analysis consumer
+│   ├── config/                   # thresholds, damage prompts, policy
+│   ├── alembic/                  # schema, RLS, grants
+│   └── tests/
+├── data/                         # catalog images, evidence fixtures, eval CSVs
+├── docs/                         # PRD, architecture, ADRs, latency, demo script
+└── docker-compose.yml
 ```
 
 ---
 
 ## Quick start
 
-### Docker Compose profiles
-
-| Profile | Command | What runs |
-|---------|---------|-----------|
-| **default** | `docker compose up -d` | Postgres (`:5433`), Redis, MinIO |
-| **full** | `docker compose --profile full up -d --build` | + API `:8000`, worker, Next.js `:3000` (`USE_FAKE_VISION=true`) |
-| **observability** | `docker compose --profile observability up -d` | Prometheus `:9090`, Grafana `:3001` (scrapes `api:8000/metrics` when API is up) |
-
-Bootstrap inside full stack: `bootstrap_db.py` runs before `uvicorn`. Local-only API uses the same script from `backend/`.
-
-### 1. Postgres (+ Redis / MinIO)
+### 1. Postgres and Redis
 
 ```bash
-docker compose up -d
-# Postgres mapped to localhost:5433 (avoids clashing with a local Postgres on 5432)
+docker compose up -d db redis
 ```
+
+Postgres is published on **localhost:5433**. Redis is on **localhost:6379**.
+
+The `full` profile also builds the API, worker, and Next.js image. The steps below run those processes on the host, which is the setup used for the screenshots.
 
 ### 2. Backend
 
 ```bash
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-# source .venv/bin/activate
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
 
 pip install -r backend/requirements.txt
 cd backend
-python scripts/bootstrap_db.py               # Alembic + arr_app RLS role
-python scripts/seed_platform.py              # demo tenant/users/product/policy
-# Optional legacy CLIP fixtures:
-# python scripts/build_evaluation_dataset.py
-# python scripts/seed_catalog.py
-# python scripts/seed_demo_cases.py
-$env:USE_FAKE_VISION="true"   # Windows; export USE_FAKE_VISION=true on Unix
-$env:STORAGE_BACKEND="local"
-uvicorn app.main:app --reload --port 8000
+python scripts/bootstrap_db.py
+python scripts/seed_platform.py
 ```
 
-In another terminal, start the worker (outbox relay + analysis consumer):
+`seed_platform.py` is safe to run again. It prints the demo `order_id`, `product_id`, and this line:
 
-```bash
-cd backend
+```text
+Set NEXT_PUBLIC_DEMO_PRODUCT_ID=<uuid>
+```
+
+Start the API:
+
+```powershell
 $env:USE_FAKE_VISION="true"
 $env:STORAGE_BACKEND="local"
+$env:JWT_SECRET="dev-secret"
+$env:REDIS_URL="redis://localhost:6379/0"
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal, from `backend/`, with the same variables:
+
+```powershell
 python -m app.worker.main
 ```
 
-If port **8000** is already used by another app, run on **8001** and point the frontend at it:
-
-```bash
-# backend
-uvicorn app.main:app --reload --port 8001
-
-# frontend/.env.local
-NEXT_PUBLIC_API_BASE=http://localhost:8001
-```
+`GET http://127.0.0.1:8000/health` returns `{"status":"ok"}` when the API is up.
 
 ### 3. Frontend
+
+Create `frontend/.env.local`:
+
+```text
+NEXT_PUBLIC_API_BASE=http://localhost:8000
+NEXT_PUBLIC_DEMO_PRODUCT_ID=<product id printed by seed_platform.py>
+```
 
 ```bash
 cd frontend
@@ -264,119 +241,39 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 (or the port Next.js prints). Use the **Analyze** and **Cases** tabs in the shell.
+Open http://localhost:3000/login.
 
-### Auth (v1)
+On the return form, use the `order_id` printed by the seed script. The external order label is `DEMO-10482`.
 
-Multi-tenant JWT auth protects `/v1/*`. Register creates a tenant + admin user:
+### How a scored return moves
 
-After `seed_platform.py`:
-
-| Role | Email | Password | Tenant slug |
-|------|-------|----------|-------------|
-| admin | `admin@demo.example.com` | `demo-admin-pass` | `demo` |
-| reviewer | `reviewer@demo.example.com` | `demo-reviewer-pass` | `demo` |
-| customer | `customer@demo.example.com` | `demo-customer-pass` | `demo` |
-
-```bash
-curl -X POST http://localhost:8000/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@demo.example.com","password":"demo-admin-pass","tenant_slug":"demo"}'
-```
-
-Use `Authorization: Bearer <access_token>` on returns, refunds, policies, and audit routes. Unauthenticated `GET /v1/returns` returns **401**.
-
-Row-level security: the API sets `app.tenant_id` per request; cross-tenant rows are invisible (404).
-
-Set `NEXT_PUBLIC_DEMO_PRODUCT_ID` in `frontend/.env.local` to the product UUID printed by `seed_platform.py`.
-
-**Demo walkthrough with login:** [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
-
----
-
-## How to test each verdict
-
-Use **Analyze** with products from the catalog dropdown and photos under `data/evidence/`.
-
-| Want | Product | Reason | Evidence file (examples) |
-|------|---------|--------|--------------------------|
-| **Auto-approved** | `BAG-331` | Doesn't fit | `BAG-331_match_clean.jpg` |
-| **Seller-fault** (damage) | `BAG-331` | Defective / damaged | `BAG-331_match_damaged.jpg` |
-| **Seller-fault** (wrong item) | `LAMP-012` | Wrong item received | `KRT-204_mismatch.jpg` |
-| **Needs review** | `MUG-045` | Wrong item received | `MUG-045_match_clean.jpg` |
-| **Fraud review** | `LAMP-012` | Defective / damaged | photo of a different SKU |
-
-In **Cases**, filter **Status → Seller-fault** to see seeded demos (`ORD-10003`, `ORD-10004`, `ORD-10011`, `ORD-10012`).
-
----
-
-## Evaluation dataset
-
-The Kaggle synthetic returns CSV is preserved immutably and transformed into a small demo/eval set:
-
-```
-data/
-├── raw/ecommerce_returns.csv          # Kaggle source — do not modify
-├── processed/return_cases.csv         # ~72 returned orders + seeded scores
-├── catalog/
-│   ├── products.csv                   # 8 catalog products
-│   └── images/*.jpg                   # one reference image per product
-├── evidence/*.jpg                     # reusable evidence fixtures
-└── evaluation/expected_cases.csv      # gold decision-matrix cases
-```
-
-Regenerate (never touches the raw CSV):
-
-```bash
-cd backend
-python scripts/build_evaluation_dataset.py
-```
-
-| Config | Path |
-|--------|------|
-| Match / damage thresholds | `backend/config/thresholds.yaml` |
-| Damage text prompts | `backend/config/damage_prompts.yaml` |
-| Return policy (e.g. 30-day window) | `backend/config/return_policy.json` |
-
-Vision scores in `return_cases.csv` are **seeded evaluation fixtures** for deterministic demos — not outputs of a trained fraud classifier.
-
-| Scenario family | Gold cases |
-|-----------------|------------|
-| Didn't like / doesn't fit | G01–G02 |
-| Wrong item received | G03–G04 |
-| Defective / damaged | G05–G06 |
-| Wrong-item claim but catalog matches | G07 |
-| Defective claim, no visible damage | G08 |
-| Contradictory / suspicious | G09–G12 |
-
-### Acceptance matrix
-
-| Case | Reason | Evidence | Expected |
-|------|--------|----------|----------|
-| T01 | not_liked | match + clean | auto_approved |
-| T02 | doesnt_fit | match + clean | auto_approved |
-| T03 | defective | match + damaged | seller_fault |
-| T04 | wrong_item | mismatch | seller_fault |
-| T05 | wrong_item | catalog match | needs_review |
-| T06 | defective | match + no visible damage | needs_review |
-| T07 | not_liked | different product | fraud_review |
-| T08 | doesnt_fit | different product | fraud_review |
-| T09 | not_liked | match + damaged | needs_review |
-| T10 | defective | different product | fraud_review |
+1. The customer uploads a photo. Local storage presigns `PUT /v1/uploads/local/...` on the API.
+2. `POST /v1/returns` stores the case and an outbox event.
+3. The worker scores the image and calls `decide()`.
+4. Auto-approved cases become **Approved** and leave the default review queue.
+5. Everything else that still needs a person becomes **Pending review**.
 
 ---
 
 ## API
 
+Authenticated routes expect `Authorization: Bearer <access_token>` from `POST /v1/auth/login`.
+
 | Method | Path | Purpose |
 |--------|------|---------|
-| `POST` | `/api/returns` | Submit return + base64 image |
-| `GET` | `/api/returns?verdict=` | Ops queue (excludes `auto_approved` by default) |
-| `GET` | `/api/returns/{id}` | Single case |
-| `POST` | `/api/returns/{id}/review` | Override with **mandatory** reason |
-| `GET` | `/api/catalog` | Catalog products |
-| `GET` | `/api/dashboard` | Aggregate stats |
-| `GET` | `/health` | API + DB + model status |
+| `POST` | `/v1/auth/login` | Tenant login |
+| `GET` | `/v1/auth/me` | Current user |
+| `POST` | `/v1/uploads/presign` | Start an evidence upload |
+| `PUT` | `/v1/uploads/local/{key}` | Store bytes when `STORAGE_BACKEND=local` |
+| `POST` | `/v1/returns` | Submit a return |
+| `GET` | `/v1/returns` | List cases. `review_queue=true` hides auto-approved work |
+| `GET` | `/v1/returns/{id}` | Case detail |
+| `POST` | `/v1/returns/{id}/review` | Approve, reject, or override. Override requires a comment, outcome, and explanation |
+| `GET` | `/v1/policies` | Policy list |
+| `GET` | `/v1/audit/events` | Tenant audit log |
+| `GET` | `/health` | API status |
+
+Legacy unauthenticated routes under `/api/returns` still score a single image with the local CLIP functions. The product UI uses `/v1`.
 
 ---
 
@@ -384,73 +281,62 @@ Vision scores in `return_cases.csv` are **seeded evaluation fixtures** for deter
 
 ```bash
 cd backend
-pytest -q                 # unit + matrix (no full stack required)
-pytest -m proof -q        # tenant isolation, refund idempotency, AI outage proofs
-pytest -m integration -q  # skips automatically if Postgres/migrations unavailable
+pytest -q
+pytest -m proof -q
 ```
 
-- Every rule change gets a unit test
-- Gold set in `expected_cases.csv` drives `decide()` tests with mocked scores
-- Seller-fault cases are asserted to **never** be encoded as customer fraud
-- `USE_FAKE_VISION=true` in `tests/conftest.py` by default for CI-friendly runs
+`tests/test_decision.py` covers the matrix above, including the rule that seller-fault is never encoded as customer fraud. **13 passed** on this machine.
 
-### Evaluation benchmark
+The UI walkthrough exercised:
 
-```bash
-cd backend
-python scripts/expand_labeled_cases.py    # ~100 jittered rows from gold matrix
-python scripts/run_eval_benchmark.py      # writes docs/eval/benchmark.md
-```
+- Customer login, photo upload, and submit
+- Worker analysis to **Approved** for Doesn't fit + a catalog-matching photo
+- Review queue hiding that approved case
+- Admin dashboard, policy, memberships, audit, and the case detail with reviewer actions
 
-### Load / e2e stubs
-
-- Locust smoke: `load/locustfile.py` (health, login, list returns)
-- Playwright outline: `frontend/e2e/smoke.spec.ts` — set `PLAYWRIGHT_BASE_URL`, then `npm run test:e2e` (requires optional `@playwright/test`)
+---
 
 ## Documentation map
 
 | Doc | Purpose |
 |-----|---------|
-| [docs/PRD.md](docs/PRD.md) | Phased product requirements |
-| [docs/architecture.md](docs/architecture.md) | Components + compose profiles |
-| [docs/erd.md](docs/erd.md) | Core tables (RLS) |
-| [docs/state-diagram.md](docs/state-diagram.md) | Case status vs outcome |
-| [docs/tradeoffs.md](docs/tradeoffs.md) | MVP choices |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Short demo script |
+| [docs/PRD.md](docs/PRD.md) | Product requirements |
+| [docs/architecture.md](docs/architecture.md) | Components and compose profiles |
+| [docs/erd.md](docs/erd.md) | Core tables |
+| [docs/state-diagram.md](docs/state-diagram.md) | Case status versus outcome |
+| [docs/latency.md](docs/latency.md) | Measured CLIP latency |
 | [docs/adr/](docs/adr/) | Architecture decision records |
-| [docs/eval/benchmark.md](docs/eval/benchmark.md) | Generated eval report |
 
 ---
 
 ## Latency
 
-Measured on local CPU (open_clip ViT-B-32). Latest numbers: [docs/latency.md](docs/latency.md).
+Measured on local CPU with open_clip ViT-B-32, from [docs/latency.md](docs/latency.md):
 
-Re-run:
+| Measurement | Time |
+|-------------|------|
+| Cold model load | **30.14s** |
+| Warm scoring mean (n=5) | **0.770s** |
+| Warm scoring p50 | **0.387s** |
+| Warm scoring p95 | **2.335s** |
 
-```bash
-cd backend
-python scripts/measure_latency.py
-```
-
-Cold CLIP load on CPU is several seconds; warm per-request scoring is typically under a few seconds on CPU-only hardware.
+Re-run with `python scripts/measure_latency.py` from `backend/`. Numbers are machine-specific. `USE_FAKE_VISION=true` skips the checkpoint, so those requests are much faster and do not measure CLIP.
 
 ---
 
 ## Model limitations
 
-- Catalog/evidence placeholders from `build_evaluation_dataset.py` are geometric stand-ins. Swap real product photos into `data/catalog/images/` and re-run `seed_catalog.py` for meaningful similarity.
-- The eval set is intentionally small (~72 rows, 8 products, ~18 evidence fixtures). Scale is not the MVP deliverable — the decision pipeline and explainability are.
-- Seeded CSV scores are fixtures for deterministic evaluation, **not** trained-model labels. Do not train a custom fraud classifier on this data.
-- Vision fails on poor lighting, occlusion, unusual angles, clutter, and subtle defects. Inadequate image quality should route to **needs_review**.
-- Seeded cases demonstrate system behavior — **not** production fraud prevalence or accuracy.
-- Raw model confidence is an **evidence score**, not legal truth.
-- `fraud_review` = human investigation routing, **never** automatic rejection.
-- Seller-fault and fraud-review are deliberately separate states with different consequences.
+- Fake vision is a fixed score pair for local development. It does not look at the pixels. Use the OpenCLIP provider when you need a real similarity and damage score.
+- Catalog placeholders are geometric stand-ins. Swap real product photos into `data/catalog/images/` before treating similarity as meaningful.
+- The evaluation set is small on purpose. The deliverable is the decision pipeline and the stored explanation, not a production accuracy claim.
+- Poor lighting, occlusion, odd angles, clutter, and subtle defects should route to **needs review** when image quality is inadequate.
+- Raw model confidence is an evidence score, not a legal finding.
+- `fraud_review` routes a case to a person. It does not reject the return.
+- Seller-fault and fraud-review stay separate.
 
 ---
 
 ## Licensing
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Local-first MVP: **no paid cloud AI APIs**. Model checkpoints and third-party assets are pinned with licenses documented there.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Model checkpoints and third-party assets are pinned there.

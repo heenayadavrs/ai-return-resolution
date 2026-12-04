@@ -18,7 +18,12 @@ logger = logging.getLogger(__name__)
 
 def _redis_client() -> redis.Redis:
     settings = get_settings()
-    return redis.Redis.from_url(settings.redis_url, decode_responses=True)
+    return redis.Redis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_timeout=30,
+        socket_connect_timeout=5,
+    )
 
 
 def fetch_unpublished(session: Session, *, limit: int = 50) -> list[OutboxEvent]:

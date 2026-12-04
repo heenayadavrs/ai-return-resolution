@@ -287,9 +287,16 @@ export async function uploadEvidenceFile(file: File): Promise<{
     content_type: file.type,
     size_bytes: file.size,
   });
-  const put = await fetch(presign.url, {
+  const putUrl = presign.url.startsWith("http") ? presign.url : `${API_BASE}${presign.url}`;
+  const headers = new Headers(presign.headers);
+  const token = getAccessToken();
+  // Local storage "presigns" an authenticated API route. S3 URLs must stay unsigned.
+  if (token && putUrl.startsWith(API_BASE)) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const put = await fetch(putUrl, {
     method: "PUT",
-    headers: presign.headers,
+    headers,
     body: file,
   });
   if (!put.ok) throw new Error("Image upload failed");
