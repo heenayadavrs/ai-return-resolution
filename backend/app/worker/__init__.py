@@ -1,0 +1,1 @@
+"""Background worker package (outbox relay + Redis stream consumer)."""

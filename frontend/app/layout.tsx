@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Syne } from "next/font/google";
+import AppShell from "@/components/AppShell";
 import "./globals.css";
 
 const syne = Syne({
@@ -27,7 +28,9 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${syne.variable} ${jakarta.variable}`}>
       <body>
-        <main>{children}</main>
+        <main>
+          <AppShell>{children}</AppShell>
+        </main>
       </body>
     </html>
   );

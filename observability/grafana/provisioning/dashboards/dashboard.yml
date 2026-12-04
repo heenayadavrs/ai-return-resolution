@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: ARR
+    orgId: 1
+    folder: AI Return Resolution
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
