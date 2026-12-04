@@ -11,7 +11,7 @@ Decision-support workbench for e-commerce returns. Each case is routed from the 
 
 `seller_fault` and `fraud_review` are different states with different consequences.
 
-![Customer return approved after reason and evidence aligned](demo/return-approved.jpg)
+![Customer return approved after reason and evidence aligned](demo/return-approved.png)
 
 ---
 
@@ -37,7 +37,7 @@ Screenshots in [`demo/`](demo/) were taken from a local run on 4 December 2026. 
 
 ### Sign in
 
-![Tenant sign-in](demo/login.jpg)
+![Tenant sign-in](demo/login.png)
 
 | Role | Email | Password | Lands on |
 |------|-------|----------|----------|
@@ -49,37 +49,37 @@ The API enforces permissions. The shell only hides controls the role cannot use.
 
 ### Customer return
 
-![Evaluate a return](demo/return.jpg)
+![Evaluate a return](demo/return.png)
 
 A customer submits an order, a reason, policy eligibility, and a photo. `python scripts/seed_platform.py` prints the demo `order_id` and `product_id`. Put that product id in `frontend/.env.local` as `NEXT_PUBLIC_DEMO_PRODUCT_ID`, and paste the order id into the form.
 
 A matching photo with reason **Doesn't fit** was scored by the local worker and moved to **Approved**.
 
-![Approved return status](demo/return-approved.jpg)
+![Approved return status](demo/return-approved.png)
 
 Approved cases stay out of the default review queue.
 
 ### Review queue
 
-![Case queue filtered to the review queue](demo/cases.jpg)
+![Case queue filtered to the review queue](demo/cases.png)
 
 Reviewers work a scannable queue. **Review queue only** hides auto-approved cases. Open a ticket to compare evidence, read neutral fraud hints, and override with a required explanation.
 
-![Approved case with evidence and fraud hints that are not treated as proof](demo/case-detail.jpg)
+![Approved case with evidence and fraud hints that are not treated as proof](demo/case-detail.png)
 
 Fraud hints are signals for a person. They do not change the outcome by themselves, and they are not a finding of customer fraud.
 
 ### Admin
 
-![Dashboard of cases by status](demo/dashboard.jpg)
+![Dashboard of cases by status](demo/dashboard.png)
 
 The dashboard counts recent cases by status. In this run: one approved, one pending review, one submitted.
 
-![Published default return policy](demo/policies.jpg)
+![Published default return policy](demo/policies.png)
 
-![Demo tenant memberships](demo/users.jpg)
+![Demo tenant memberships](demo/users.png)
 
-![Audit viewer](demo/audit.jpg)
+![Audit viewer](demo/audit.png)
 
 Policies are versioned and published. Membership roles are admin, reviewer, and customer. The audit viewer lists tenant events such as `auth.login`.
 
