@@ -1,70 +1,61 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import OpsPage from "./ops/page";
-import ReturnPage from "./return/page";
-import { API_BASE } from "@/lib/api";
+import StatePanel from "@/components/StatePanel";
+import { fetchMe, homePathForRole, isAuthenticated } from "@/lib/auth";
 
 export default function HomePage() {
-  const [view, setView] = useState<"submit" | "queue">("submit");
-  const [online, setOnline] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [destination, setDestination] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/health`)
-      .then((response) => response.json())
-      .then((health) => setOnline(health.status === "ok"))
-      .catch(() => setOnline(false));
+    if (!isAuthenticated()) {
+      setLoading(false);
+      return;
+    }
+    fetchMe()
+      .then((me) => setDestination(homePathForRole(me.role)))
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load session"))
+      .finally(() => setLoading(false));
   }, []);
 
+  if (loading) return <StatePanel kind="loading" />;
+
+  if (destination) {
+    return (
+      <div className="landing-view">
+        <StatePanel kind="empty" message="You are signed in.">
+          <Link className="btn btn-primary" href={destination}>
+            Go to workspace
+          </Link>
+        </StatePanel>
+      </div>
+    );
+  }
+
   return (
-    <div className="app-shell">
-      <header className="app-masthead">
-        <div className="brand-lockup">
-          <h1 className="brand-wordmark">
-            Re<span>solve</span>
-          </h1>
-          <p className="brand-line">
-            Return decisions from reason and evidence — not image mismatch alone.
-          </p>
+    <div className="landing-view">
+      {error && <StatePanel kind="error" message={error} />}
+      <div className="ticket landing-panel">
+        <span className="eyebrow">Resolve platform</span>
+        <h2>Evidence-first return resolution</h2>
+        <p>
+          Sign in for tenant-scoped returns, review, and audit — or explore legacy demo flows without
+          authentication.
+        </p>
+        <div className="landing-actions">
+          <Link className="btn btn-primary" href="/login">
+            Sign in
+          </Link>
+          <Link className="btn" href="/return">
+            Legacy demo (return)
+          </Link>
+          <Link className="btn" href="/ops">
+            Legacy demo (ops)
+          </Link>
         </div>
-
-        <div className="app-chrome">
-          <nav className="nav-tabs" role="tablist" aria-label="Workspace view">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === "submit"}
-              className={view === "submit" ? "active" : ""}
-              onClick={() => setView("submit")}
-            >
-              Analyze
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === "queue"}
-              className={view === "queue" ? "active" : ""}
-              onClick={() => setView("queue")}
-            >
-              Cases
-            </button>
-          </nav>
-
-          <div
-            className={`system-state${online === false ? " offline" : ""}`}
-            title="FastAPI and local vision model status"
-          >
-            {online === null
-              ? "Checking system"
-              : online
-                ? "Local AI online"
-                : "System offline"}
-          </div>
-        </div>
-      </header>
-
-      <div className="workspace" role="tabpanel" key={view}>
-        {view === "submit" ? <ReturnPage /> : <OpsPage />}
       </div>
     </div>
   );

@@ -6,19 +6,23 @@ The core product thesis is REASON + EVIDENCE, not image mismatch = fraud.
 
 ## Stack
 - Frontend: Next.js App Router + TypeScript
-- Backend: Python + FastAPI
-- Vision: open_clip / CLIP-family local checkpoint
-- Database: PostgreSQL + pgvector
+- Backend: Python + FastAPI (api + worker processes, one package)
+- Vision: open_clip / CLIP-family local checkpoint (VisionProvider interface)
+- Database: PostgreSQL + pgvector with FORCE ROW LEVEL SECURITY
+- Queue: Redis Streams (outbox relay → worker)
+- Object storage: MinIO (presigned uploads)
 - Charts: Recharts
-- Local orchestration: Docker Compose
+- Local orchestration: Docker Compose (api, worker, web, postgres, redis, minio; Grafana profile optional)
 
 ## Architecture constraints
-- One backend service for MVP.
-- Do NOT introduce Kafka, Redis, Celery, or microservices unless explicitly requested.
+- One Python package, two processes (api and worker). Do NOT introduce Kafka, Celery, or additional microservices unless explicitly requested.
+- Redis and MinIO are approved for this upgrade (queue + object storage).
 - Decision engine MUST remain a pure function with no I/O.
-- AI inference modules must be isolated from business rules.
+- AI inference modules must be isolated from business rules behind VisionProvider.
 - Store rule_id + explanation with every non-trivial verdict.
-- Thresholds and prompt sets live in configuration.
+- Thresholds and prompt sets live in versioned configuration.
+- Every tenant-owned table carries tenant_id; isolation is enforced by Postgres RLS (`app.tenant_id`).
+- Case lifecycle (submitted → analyzing → pending_review → approved|rejected → refunded) is separate from decision outcomes (auto_approved, seller_fault, needs_review, fraud_review).
 
 ## Product rules
 - Never treat a catalog mismatch as automatic proof of customer fraud.
@@ -26,6 +30,8 @@ The core product thesis is REASON + EVIDENCE, not image mismatch = fraud.
 - fraud_review is human-review routing, never an automatic rejection.
 - auto_approved cases stay out of the default ops queue.
 - reviewer overrides require a reason.
+- Fraud signals are neutral reviewer hints; they never change the outcome alone.
+- Explanations are rendered from fired rules and evidence refs, never free-written by an LLM.
 
 ## Frontend
 - /return = customer submission experience.
@@ -33,21 +39,26 @@ The core product thesis is REASON + EVIDENCE, not image mismatch = fraud.
 - Avoid generic dashboard card grids.
 - Evidence tickets should be scannable and keyboard accessible.
 - Verdict stamp animation is the single deliberate motion moment.
+- Hide actions the role cannot perform; never rely on the UI for security.
 
 ## AI rules
 - Never call paid cloud AI APIs in the MVP.
 - Do not expose raw model confidence as legal truth.
 - Do not invent evidence not visible in the image.
-- If image quality is inadequate, route to needs_review.
+- If image quality is inadequate, or the AI circuit breaker is open, route to pending_review.
+- Policy thresholds use calibrated scores only.
 
 ## Testing
 - Every rule change gets a unit test.
-- Seed all six decision-matrix scenarios.
-- Model tests can use mocked scores; end-to-end tests use a small fixed image set.
+- Seed decision-matrix scenarios.
+- Named proof suites in CI: tenant_isolation, single_refund, ai_outage.
+- Model tests can use FakeVisionProvider; end-to-end tests use a small fixed image set.
 
 ## Definition of done
-1. Six matrix cases pass.
-2. Legitimate aligned case auto-approves.
-3. Seller-fault cases are never encoded as customer fraud.
-4. Reviewer can inspect evidence and override.
-5. README states model limitations and measured latency.
+1. Three proof suites pass in CI.
+2. Eval benchmark report exists.
+3. `docker compose up` lets a stranger complete a return end to end.
+4. Legitimate aligned case auto-approves.
+5. Seller-fault cases are never encoded as customer fraud.
+6. Reviewer can inspect evidence and override.
+7. README states model limitations and measured latency.

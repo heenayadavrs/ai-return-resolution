@@ -73,7 +73,7 @@ Reviewers work a scannable ticket list:
 
 ## Architecture
 
-One backend service for the MVP. No Kafka, Redis, Celery, or microservices.
+One Python package, two processes (`api` + `worker`). Redis Streams for the analysis queue, local or S3-compatible object storage for uploads. No Kafka, Celery, or extra microservices.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -187,20 +187,32 @@ ai-return-resolution/
 │   ├── catalog/              # products + reference images
 │   ├── evidence/             # fixture return photos
 │   ├── processed/            # derived return cases
-│   └── evaluation/           # gold expected_cases.csv
-├── docs/latency.md
-└── docker-compose.yml        # Postgres on localhost:5433
+│   └── evaluation/           # expected_cases.csv + labeled_cases.csv
+├── docs/                     # PRD, architecture, ADRs, eval/benchmark.md
+├── observability/            # Prometheus + Grafana provisioning
+├── load/locustfile.py        # optional Locust smoke
+└── docker-compose.yml        # profiles: default | full | observability
 ```
 
 ---
 
 ## Quick start
 
-### 1. Postgres
+### Docker Compose profiles
+
+| Profile | Command | What runs |
+|---------|---------|-----------|
+| **default** | `docker compose up -d` | Postgres (`:5433`), Redis, MinIO |
+| **full** | `docker compose --profile full up -d --build` | + API `:8000`, worker, Next.js `:3000` (`USE_FAKE_VISION=true`) |
+| **observability** | `docker compose --profile observability up -d` | Prometheus `:9090`, Grafana `:3001` (scrapes `api:8000/metrics` when API is up) |
+
+Bootstrap inside full stack: `bootstrap_db.py` runs before `uvicorn`. Local-only API uses the same script from `backend/`.
+
+### 1. Postgres (+ Redis / MinIO)
 
 ```bash
 docker compose up -d
-# mapped to localhost:5433 (avoids clashing with a local Postgres on 5432)
+# Postgres mapped to localhost:5433 (avoids clashing with a local Postgres on 5432)
 ```
 
 ### 2. Backend
@@ -214,10 +226,24 @@ python -m venv .venv
 
 pip install -r backend/requirements.txt
 cd backend
-python scripts/build_evaluation_dataset.py   # raw → catalog/evidence/processed/evaluation
-python scripts/seed_catalog.py               # downloads CLIP weights on first run
-python scripts/seed_demo_cases.py
+python scripts/bootstrap_db.py               # Alembic + arr_app RLS role
+python scripts/seed_platform.py              # demo tenant/users/product/policy
+# Optional legacy CLIP fixtures:
+# python scripts/build_evaluation_dataset.py
+# python scripts/seed_catalog.py
+# python scripts/seed_demo_cases.py
+$env:USE_FAKE_VISION="true"   # Windows; export USE_FAKE_VISION=true on Unix
+$env:STORAGE_BACKEND="local"
 uvicorn app.main:app --reload --port 8000
+```
+
+In another terminal, start the worker (outbox relay + analysis consumer):
+
+```bash
+cd backend
+$env:USE_FAKE_VISION="true"
+$env:STORAGE_BACKEND="local"
+python -m app.worker.main
 ```
 
 If port **8000** is already used by another app, run on **8001** and point the frontend at it:
@@ -239,6 +265,32 @@ npm run dev
 ```
 
 Open http://localhost:3000 (or the port Next.js prints). Use the **Analyze** and **Cases** tabs in the shell.
+
+### Auth (v1)
+
+Multi-tenant JWT auth protects `/v1/*`. Register creates a tenant + admin user:
+
+After `seed_platform.py`:
+
+| Role | Email | Password | Tenant slug |
+|------|-------|----------|-------------|
+| admin | `admin@demo.example.com` | `demo-admin-pass` | `demo` |
+| reviewer | `reviewer@demo.example.com` | `demo-reviewer-pass` | `demo` |
+| customer | `customer@demo.example.com` | `demo-customer-pass` | `demo` |
+
+```bash
+curl -X POST http://localhost:8000/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@demo.example.com","password":"demo-admin-pass","tenant_slug":"demo"}'
+```
+
+Use `Authorization: Bearer <access_token>` on returns, refunds, policies, and audit routes. Unauthenticated `GET /v1/returns` returns **401**.
+
+Row-level security: the API sets `app.tenant_id` per request; cross-tenant rows are invisible (404).
+
+Set `NEXT_PUBLIC_DEMO_PRODUCT_ID` in `frontend/.env.local` to the product UUID printed by `seed_platform.py`.
+
+**Demo walkthrough with login:** [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
 
 ---
 
@@ -332,12 +384,40 @@ Vision scores in `return_cases.csv` are **seeded evaluation fixtures** for deter
 
 ```bash
 cd backend
-pytest -q
+pytest -q                 # unit + matrix (no full stack required)
+pytest -m proof -q        # tenant isolation, refund idempotency, AI outage proofs
+pytest -m integration -q  # skips automatically if Postgres/migrations unavailable
 ```
 
 - Every rule change gets a unit test
 - Gold set in `expected_cases.csv` drives `decide()` tests with mocked scores
 - Seller-fault cases are asserted to **never** be encoded as customer fraud
+- `USE_FAKE_VISION=true` in `tests/conftest.py` by default for CI-friendly runs
+
+### Evaluation benchmark
+
+```bash
+cd backend
+python scripts/expand_labeled_cases.py    # ~100 jittered rows from gold matrix
+python scripts/run_eval_benchmark.py      # writes docs/eval/benchmark.md
+```
+
+### Load / e2e stubs
+
+- Locust smoke: `load/locustfile.py` (health, login, list returns)
+- Playwright outline: `frontend/e2e/smoke.spec.ts` — set `PLAYWRIGHT_BASE_URL`, then `npm run test:e2e` (requires optional `@playwright/test`)
+
+## Documentation map
+
+| Doc | Purpose |
+|-----|---------|
+| [docs/PRD.md](docs/PRD.md) | Phased product requirements |
+| [docs/architecture.md](docs/architecture.md) | Components + compose profiles |
+| [docs/erd.md](docs/erd.md) | Core tables (RLS) |
+| [docs/state-diagram.md](docs/state-diagram.md) | Case status vs outcome |
+| [docs/tradeoffs.md](docs/tradeoffs.md) | MVP choices |
+| [docs/adr/](docs/adr/) | Architecture decision records |
+| [docs/eval/benchmark.md](docs/eval/benchmark.md) | Generated eval report |
 
 ---
 
